@@ -1,3 +1,4 @@
+import os
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth import login, logout
 from django.contrib.auth.forms import UserCreationForm, AuthenticationForm
@@ -7,11 +8,15 @@ from .models import Document, Category
 
 def index(request):
     category_id = request.GET.get('category')
+    search_query = request.GET.get('q', '')
+    
+    documents = Document.objects.all()
     
     if category_id:
-        documents = Document.objects.filter(category_id=category_id)
-    else:
-        documents = Document.objects.all()
+        documents = documents.filter(category_id=category_id)
+        
+    if search_query:
+        documents = documents.filter(title__icontains=search_query)
         
     categories = Category.objects.all()
     
@@ -19,12 +24,12 @@ def index(request):
         'documents': documents,
         'categories': categories,
         'current_category': int(category_id) if category_id else None,
+        'search_query': search_query,
         'login_form': AuthenticationForm(),
         'register_form': UserCreationForm(),
     }
     return render(request, 'documents/index.html', context)
 
-# Авторизация
 def user_login(request):
     if request.method == 'POST':
         form = AuthenticationForm(request, data=request.POST)
@@ -33,7 +38,6 @@ def user_login(request):
             login(request, user)
     return redirect('index')
 
-# Регистрация
 def user_register(request):
     if request.method == 'POST':
         form = UserCreationForm(request.POST)
@@ -42,12 +46,10 @@ def user_register(request):
             login(request, user)
     return redirect('index')
 
-# Выход
 def user_logout(request):
     logout(request)
     return redirect('index')
 
-# Добавление документа (только для авторизованных)
 @login_required
 def add_document(request):
     if request.method == 'POST':
@@ -66,21 +68,27 @@ def add_document(request):
         )
     return redirect('index')
 
-# Добавление категории (только для авторизованных)
+# Добавление категории (ТОЛЬКО ДЛЯ АДМИНИСТРАТОРОВ / IS_STAFF)
 @login_required
 def add_category(request):
+    if not request.user.is_staff:
+        return HttpResponseForbidden("У вас нет прав для создания категорий.")
+        
     if request.method == 'POST':
         name = request.POST.get('name')
         if name:
             Category.objects.create(name=name)
     return redirect('index')
 
-# Удаление документа (СТРОГО ТОЛЬКО ДЛЯ АДМИНИСТРАТОРОВ / IS_STAFF)
 @login_required
 def delete_document(request, doc_id):
     if not request.user.is_staff:
         return HttpResponseForbidden("У вас нет прав для удаления документов.")
     
     doc = get_object_or_404(Document, id=doc_id)
+    
+    if doc.file and os.path.isfile(doc.file.path):
+        os.remove(doc.file.path)
+        
     doc.delete()
     return redirect('index')
