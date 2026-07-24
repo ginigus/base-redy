@@ -270,14 +270,19 @@
             background-color: #2c2c2c;
             padding: 20px;
             border: 1px solid var(--border-color);
-            margin-top: 10px;
+            margin-top: 6px;
             border-radius: 6px;
             box-shadow: 0 5px 15px rgba(0,0,0,0.5);
             position: absolute; 
-            right: 20px; 
-            top: 60px; 
+            left: 0; 
+            top: 100%; 
             z-index: 100;
             width: 320px;
+        }
+
+        .header-right .modal-form {
+            left: auto;
+            right: 0;
         }
 
         .modal-form h4 {
@@ -407,7 +412,7 @@
                     <span>👤 {{ user.username }} {% if user.is_staff %}<b>(Админ)</b>{% endif %}</span>
                     <a href="{% url 'logout' %}" class="btn">Выйти</a>
                 {% else %}
-                    <details>
+                    <details style="position: relative; display: inline-block;">
                         <summary class="btn">🔑 Вход</summary>
                         <form class="modal-form" action="{% url 'login' %}" method="POST">
                             {% csrf_token %}
@@ -417,7 +422,7 @@
                         </form>
                     </details>
 
-                    <details>
+                    <details style="position: relative; display: inline-block;">
                         <summary class="btn">📝 Регистрация</summary>
                         <form class="modal-form" action="{% url 'register' %}" method="POST">
                             {% csrf_token %}
@@ -447,9 +452,23 @@
         </aside>
 
         <main>
+            {% if messages %}
+                <div style="margin-bottom: 20px;">
+                    {% for message in messages %}
+                         <div style="padding: 10px 15px; margin-bottom: 8px; border-radius: 4px; font-size: 14px; 
+                            {% if message.tags == 'success' %}background-color: #1b5e20; color: #e8f5e9; border: 1px solid #2e7d32;
+                            {% elif message.tags == 'warning' %}background-color: #e65100; color: #fff3e0; border: 1px solid #ef6c00;
+                            {% elif message.tags == 'error' or message.tags == 'danger' %}background-color: #b71c1c; color: #ffebee; border: 1px solid #c62828;
+                            {% else %}background-color: #2c2c2c; color: #fff; border: 1px solid #424242;{% endif %}">
+                        {{ message }}
+                    </div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
             <div class="toolbar">
                 {% if user.is_authenticated %}
-                    <details>
+                    <details style="position: relative; display: inline-block;">
                         <summary class="btn">+ Добавить документ</summary>
                         <form class="modal-form" action="{% url 'add_document' %}" method="POST" enctype="multipart/form-data">
                             {% csrf_token %}
@@ -467,9 +486,8 @@
                     </details>
                 {% endif %}
 
-                <!-- Новая категория теперь видна только администратору -->
                 {% if user.is_staff %}
-                    <details>
+                    <details style="position: relative; display: inline-block;">
                         <summary class="btn">+ Новая категория</summary>
                         <form class="modal-form" action="{% url 'add_category' %}" method="POST">
                             {% csrf_token %}
@@ -478,13 +496,33 @@
                             <button type="submit" class="btn">Создать</button>
                         </form>
                     </details>
+
+                    <details style="position: relative; display: inline-block;">
+                        <summary class="btn" style="{% if pending_users %}background-color: #e65100; border-color: #ef6c00;{% endif %}">
+                            👥 Ожидают подтверждения {% if pending_users %}({{ pending_users|length }}){% endif %}
+                        </summary>
+                        <div class="modal-form" style="width: 320px;">
+                            <h4>Запросы на регистрацию</h4>
+                            {% if pending_users %}
+                                <ul style="list-style: none; max-height: 220px; overflow-y: auto;">
+                                    {% for p_user in pending_users %}
+                                        <li style="display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border-color);">
+                                            <span style="font-size: 14px; color: #fff;">{{ p_user.username }}</span>
+                                            <a href="{% url 'approve_user' p_user.id %}" class="btn" style="padding: 4px 10px; background-color: #2e7d32; color: #fff; border: none; font-size: 12px;">Одобрить</a>
+                                        </li>
+                                    {% endfor %}
+                                </ul>
+                            {% else %}
+                                <p style="color: var(--text-muted); font-size: 13px; text-align: center; padding: 10px 0;">Нет новых запросов.</p>
+                            {% endif %}
+                        </div>
+                    </details>
                 {% endif %}
 
                 {% if not user.is_authenticated %}
                     <p style="color: var(--text-muted); font-size: 13px;">💡 Войдите в аккаунт или зарегистрируйтесь, чтобы получить доступ к базе документов.</p>
                 {% endif %}
 
-                <!-- Форма поиска по названию -->
                 <form method="GET" action="{% url 'index' %}" style="display: flex; gap: 6px; align-items: center; margin-left: auto;">
                     {% if current_category %}
                         <input type="hidden" name="category" value="{{ current_category }}">
@@ -530,6 +568,21 @@
                                     {% endif %}
                                     
                                     {% if user.is_staff %}
+                                        <details style="position: relative; display: inline-block;">
+                                            <summary class="btn" style="padding: 4px 10px; font-size: 12px; background-color: #2c2c2c;">✏️ Изменить</summary>
+                                            <form class="modal-form" action="{% url 'edit_document' doc.id %}" method="POST" style="width: 260px; text-align: left; z-index: 200;">
+                                                {% csrf_token %}
+                                                <h4>Редактировать</h4>
+                                                <input type="text" name="title" value="{{ doc.title }}" placeholder="Название" required style="margin-bottom: 8px;">
+                                                <select name="category" style="margin-bottom: 8px;">
+                                                    <option value="">Без категории</option>
+                                                    {% for cat in categories %}
+                                                        <option value="{{ cat.id }}" {% if doc.category.id == cat.id %}selected{% endif %}>{{ cat.name }}</option>
+                                                    {% endfor %}
+                                                </select>
+                                                <button type="submit" class="btn" style="width: 100%;">Сохранить</button>
+                                            </form>
+                                        </details>
                                         <a href="{% url 'delete_document' doc.id %}" class="action-link-danger" onclick="return confirm('Удалить документ?')">Удалить</a>
                                     {% endif %}
                                 </div>
@@ -567,6 +620,15 @@
     </div>
 
     <script>
+        document.addEventListener('click', function(event) {
+            const openDetails = document.querySelectorAll('details[open]');
+            openDetails.forEach(details => {
+                if (!details.contains(event.target)) {
+                    details.removeAttribute('open');
+                }
+            });
+        });
+
         function openPreview(fileUrl, title, fileType) {
             const modal = document.getElementById('previewModal');
             const modalTitle = document.getElementById('modalTitle');
